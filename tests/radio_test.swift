@@ -31,7 +31,7 @@ func loud(_ b: ArraySlice<UInt8>, _ size: Int) -> Double {
         func pipe(_ s: RadioStream) -> Int32 { var e: [Int32] = [0, 0]; Darwin.pipe(&e); let to = e[1]; s.write { to }; return e[0] }
 
         let (s, h) = tune("mp3")
-        h.wait(5, "MP3 starts with its title") { $0.contains(.ready("MP3 44.1")) && $0.first == .title("Song 1") }
+        h.wait(5, "MP3 starts with its title") { $0.contains(.ready("MP3 44.1")) && $0.prefix(2) == [.kbits(128), .title("Song 1")] }
         let fd = pipe(s), head = read(fd, 16)
         check(head == Array("ETALIVE1".utf8) + [0x44, 0xac, 0, 0, 24, 0, 0, 0], "says what follows: 44.1 kHz, 24 bits, not the station's own")
         let one = read(fd, 44100 * 6 * 5)
@@ -43,7 +43,7 @@ func loud(_ b: ArraySlice<UInt8>, _ size: Int) -> Double {
         h.wait(3, "it ends when the player closes the pipe") { $0.last == .over(nil) }
 
         let (a, ha) = tune("aac")
-        ha.wait(5, "AAC starts") { $0.contains(.ready("AAC 48")) }
+        ha.wait(5, "AAC starts") { $0.contains(.ready("AAC 48")) && $0.first == .kbits(48) }
         let fa = pipe(a), ga = read(fa, 16 + 48000 * 6 * 2)
         check(ga.count == 16 + 48000 * 6 * 2 && ga[8..<12].elementsEqual([0x80, 0xbb, 0, 0]) && loud(ga[(16 + 48000 * 6)...], 3) > 0.2, "two seconds of it")
         a.stop()
@@ -72,6 +72,21 @@ func loud(_ b: ArraySlice<UInt8>, _ size: Int) -> Double {
         let got = Directory.read(Data(answer.utf8))
         check(got.map(\.id) == ["1", "6"], "of the directory's stations, those ETA can play, each once")
         check(got[0].name == "Jazz 88" && got[0].line == "California, United States · MP3 128 kbit/s" && got[1].name == "e.example" && got[1].line == "AAC+", "and what they say")
+        // One station, however many streams it has
+        func entry(_ id: String, _ name: String, _ home: String, _ codec: String, _ k: Int, _ land: String = "US") -> String { "{\"stationuuid\":\"\(id)\",\"name\":\"\(name)\",\"homepage\":\"\(home)\",\"url_resolved\":\"https://s.example/\(id)\",\"countrycode\":\"\(land)\",\"codec\":\"\(codec)\",\"bitrate\":\(k),\"hls\":0}" }
+        let e24 = Directory.read(Data(("[" + [entry("m", "KCRW ECLECTIC 24", "https://www.kcrw.com/", "MP3", 192), entry("a", "KCRW Eclectic 24 (AAC)", "https://kcrw.com/music", "AAC", 256), entry("m2", "KCRW Eclectic 24", "http://kcrw.com", "MP3", 192),
+            entry("n", "KCRW News 24", "https://www.kcrw.com/", "MP3", 192), entry("u", "KCRW Eclectic 24", "", "MP3", 64), entry("de", "KCRW Eclectic 24", "https://www.kcrw.com/", "MP3", 64, "DE"), entry("h", "KCRW Eclectic 24 HD2", "https://www.kcrw.com/", "MP3", 64),
+            entry("z", "KCRW Eclectic 24 [128k MP3]", "https://www.kcrw.com/", "MP3", 0), entry("f", "KCRW Eclectic 24 FLAC", "https://www.kcrw.com/", "FLAC", 900)].joined(separator: ",") + "]").utf8))
+        check(e24.map(\.id) == ["f", "n", "u", "de", "h"], "a station's streams are one row; another programme, country or no website is a row of its own: \(e24.map(\.id))")
+        check(e24[0].streams.map(\.id) == ["f", "a", "m", "z"] && e24[0].name == "KCRW ECLECTIC 24" && e24[1].others == nil, "the best first, and none twice: \(e24[0].streams.map(\.sound))")
+        let mp3 = e24[0].with("m")
+        check(mp3.id == "m" && mp3.name == "KCRW ECLECTIC 24" && mp3.streams == e24[0].streams && mp3.same(e24[0]) && !mp3.same(e24[1]) && !mp3.same(nil), "another stream of it is the same station")
+        // As the answer comes in
+        final class Seen: @unchecked Sendable { var n: [Int] = [], end: Data? }
+        let seen = Seen(), done = DispatchSemaphore(value: 0), slow = URLRequest(url: URL(string: base + "directory")!)
+        Task.detached { seen.end = await Directory.take(slow) { seen.n.append(Directory.read($0).count) }; done.signal() }
+        done.wait()
+        check(seen.n.count > 4 && seen.n[0] < 4 && seen.n == seen.n.sorted() && seen.n.last == 10 && seen.end != nil, "stations show while the rest are on their way: \(seen.n)")
         check(Directory.read(Data("<html>".utf8)).isEmpty, "an answer that isn't one")
 
         UserDefaults.standard.removeObject(forKey: "stations")
@@ -81,6 +96,14 @@ func loud(_ b: ArraySlice<UInt8>, _ size: Int) -> Double {
         check(m.beside(.jazz88, -1) == got[1] && m.beside(got[1], 1) == .jazz88 && m.beside(got[0], 1) == got[1], "next and previous go round")
         m.star(.jazz88)
         check(Stations().mine == got, "the user's own are remembered, without Jazz 88.3 once it was removed")
-        UserDefaults.standard.removeObject(forKey: "stations")
+        m.mine = [.jazz88, e24[0]]
+        check(m.has(mp3) && m.pick(e24[0], "a").id == "a" && Stations().mine.last?.id == "a" && Stations().mine.last?.streams.count == 4 && UserDefaults.standard.stringArray(forKey: "streams") == ["a"], "the chosen stream is remembered")
+        m.real("a", 128); m.real("m", 320)
+        check(m.mine[1].kbits == 128 && m.mine[1].streams.map(\.id) == ["f", "m", "a", "z"], "the bitrate the station says itself counts")
+        check(m.beside(mp3, 1) == .jazz88, "next goes on from there, whichever stream plays")
+        m.star(mp3); check(m.mine == [.jazz88], "and the star is off for all of them")
+        let old = Data(#"[{"id":"1","name":"A","url":"https:\/\/a.example","place":"","codec":"MP3","kbits":128}]"#.utf8)
+        UserDefaults.standard.set(old, forKey: "stations"); check(Stations().mine.first?.id == "1", "stations saved before are still there")
+        for k in ["stations", "streams"] { UserDefaults.standard.removeObject(forKey: k) }
     }
 }

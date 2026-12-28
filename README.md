@@ -4,7 +4,8 @@
 This is the radio of [ETA Player](https://github.com/etaaudio/ETA) on the Mac. **It comes with ETA Player**, so there is nothing to install here.
 
 - **Your Stations**: keep the ones you like with a click on the star. [Jazz 88.3](https://www.jazz88.org) from San Diego is there from the start.
-- **Find a station** by its name in [Radio Browser](https://www.radio-browser.info), a free directory made by its users.
+- **Find a station** by its name in [Radio Browser](https://www.radio-browser.info), a free directory made by its users. Stations show as they come in.
+- **Streams**: a station with several is one row. Click its format to choose another; ETA remembers it.
 - **MP3, AAC and FLAC** over a secure connection. When a station is lost, it is connected again.
 
 Under the [MIT licence](LICENSE).
@@ -13,7 +14,7 @@ Under the [MIT licence](LICENSE).
 
 ## What it sends, and to whom
 
-A search sends the words you type to Radio Browser, and playing a station tells it which one, because it counts how often each is played. Both say "ETA-Player" and its version, and nothing about you. A station sees your internet address, as with every radio on the internet.
+A search sends the words you type to Radio Browser (ETA connects to it at the first letter), and playing a station tells it which one, because it counts how often each is played. Both say "ETA-Player" and its version, and nothing about you. A station sees your internet address, as with every radio on the internet.
 
 Radio Browser's data is in the public domain. A station's sound belongs to the station: ETA plays it, and doesn't record it.
 

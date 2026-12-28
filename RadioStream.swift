@@ -6,6 +6,7 @@ import Foundation
 final class RadioStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     enum News: Equatable {
         case ready(String)     // enough to start with; what it is, such as "MP3 44.1"
+        case kbits(Int)        // what the station says its bitrate is
         case title(String)     // of the song; "" when the station doesn't say
         case lost, back        // it connects again; it is there again
         case over(String?)     // the player closed the pipe or stop() was called: nil; else why it can't go on
@@ -76,12 +77,20 @@ final class RadioStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let kind = h.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
         let type: AudioFileTypeID = kind.contains("aac") ? kAudioFileAAC_ADTSType : kind.contains("flac") ? kAudioFileFLACType : kind.contains("mpeg") && !kind.contains("url") || kind.contains("mp3") ? kAudioFileMP3Type : 0
         guard type != 0 else { ok(.cancel); return end("ETA Player can't play this station's format. It plays MP3, AAC and FLAC.") }
+        if let k = Self.kbits(h) { tell(.kbits(k)) }
         titles = radio_titles(); titles.every = h.value(forHTTPHeaderField: "icy-metaint").flatMap(UInt32.init) ?? 0
         let me = Unmanaged.passUnretained(self).toOpaque()   // the parser lives no longer than this
         AudioFileStreamOpen(me, { me, p, what, _ in
             if what == kAudioFileStreamProperty_ReadyToProducePackets { Unmanaged<RadioStream>.fromOpaque(me).takeUnretainedValue().ready(p) }
         }, { me, bytes, n, data, all in Unmanaged<RadioStream>.fromOpaque(me).takeUnretainedValue().packets(data, all, n, bytes) }, type, &parser)
         ok(.allow)
+    }
+
+    /// "icy-br: 128", or "icy-audio-info: bitrate=48;samplerate=48000;channels=2".
+    static func kbits(_ h: HTTPURLResponse) -> Int? {
+        let info = (h.value(forHTTPHeaderField: "icy-audio-info") ?? h.value(forHTTPHeaderField: "ice-audio-info") ?? "").split(separator: ";")
+            .first { $0.trimmingCharacters(in: .whitespaces).hasPrefix("bitrate=") || $0.trimmingCharacters(in: .whitespaces).hasPrefix("ice-bitrate=") }?.split(separator: "=").last.map(String.init)
+        return [h.value(forHTTPHeaderField: "icy-br"), info].compactMap { $0?.split(separator: ",").first.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } }.first { 8...9999 ~= $0 }
     }
 
     func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive d: Data) {

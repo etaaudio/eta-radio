@@ -34,7 +34,7 @@ struct RadioView: View {
         } primaryAction: { if let s = station($0) { play(s) } }   // double-click
     }
 
-    private func station(_ ids: Set<String>) -> Station? { (stations.found + stations.mine).first { ids.contains($0.id) } }
+    private func station(_ ids: Set<String>) -> Station? { (stations.found + stations.mine).first { $0.streams.contains { ids.contains($0.id) } } }
 
     private func title(_ t: String) -> some View {
         Text(t).font(.headline).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 4).listRowSeparator(.hidden).selectionDisabled().listRowInsets(side)
@@ -51,14 +51,14 @@ struct RadioView: View {
 
     /// As the playlist's: large, with a button to play it.
     private func header(_ s: Station) -> some View {
-        let on = s.id == now?.id
+        let on = s.same(now)
         return HStack(spacing: 32) {
             RoundedRectangle(cornerRadius: 0).fill(.primary.opacity(0.1)).frame(width: 230, height: 230)
                 .overlay { Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 84, weight: .light)).foregroundStyle(.secondary) }.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(s.name).font(.system(size: 28, weight: .bold)).lineLimit(3)
                 Text(on && !song.isEmpty ? song : s.place).font(.system(size: 24)).lineLimit(2)
-                Text(on && !song.isEmpty ? s.line : s.sound).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                streams(s, on && !song.isEmpty ? s.line : s.sound).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                 HStack(spacing: 12) {
                     Button { on ? stop() : play(s) } label: {
                         Label(on ? "Stop" : "Play", systemImage: on ? "stop.fill" : "play.fill").font(.title3.weight(.semibold))
@@ -72,6 +72,19 @@ struct RadioView: View {
         }.padding(.horizontal, 28).padding(.vertical, 16)
     }
 
+    /// What the stream is; a menu if the station has others. Another one plays at once if the station does.
+    @ViewBuilder private func streams(_ s: Station, _ text: String) -> some View {
+        if s.others?.isEmpty ?? true { Text(text) } else {
+            Menu {
+                Picker("Streams", selection: Binding(get: { s.id }, set: { id in
+                    let new = stations.pick(s, id)
+                    if s.same(now), now?.id != id { play(new) }
+                })) { ForEach(s.streams) { Text($0.sound).tag($0.id) } }.pickerStyle(.inline)
+            } label: { HStack(spacing: 5) { Text(text); Image(systemName: "chevron.down").imageScale(.small) }.contentShape(Rectangle()) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Streams").accessibilityLabel("Streams, \(s.sound)")
+        }
+    }
+
     private func star(_ s: Station) -> some View {
         let has = stations.has(s)
         return Button { stations.star(s) } label: { Image(systemName: has ? "star.fill" : "star").frame(width: 28, height: 28).contentShape(Rectangle()) }
@@ -79,14 +92,14 @@ struct RadioView: View {
     }
 
     private func row(_ s: Station) -> some View {
-        let on = s.id == now?.id
+        let on = s.same(now)
         return HStack(spacing: 14) {
             Group { if on { Image(systemName: "speaker.wave.2.fill").accessibilityLabel("Playing") } else { Image(systemName: "radio").foregroundStyle(.secondary).accessibilityHidden(true) } }.frame(width: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(s.name).fontWeight(on ? .semibold : .regular)
                 if !s.place.isEmpty { Text(s.place).font(.callout).foregroundStyle(.secondary) }
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Text([s.codec, s.kbits > 0 ? "\(s.kbits)" : ""].joined(separator: " ")).foregroundStyle(.secondary).frame(width: 92, alignment: .leading)
+            streams(s, [s.codec, s.kbits > 0 ? "\(s.kbits)" : ""].joined(separator: " ")).foregroundStyle(.secondary).frame(width: 104, alignment: .leading)
             star(s)
         }.lineLimit(1).frame(minHeight: 52).tag(s.id).listRowInsets(side)
     }
