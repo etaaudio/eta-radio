@@ -1,0 +1,86 @@
+// The stream from a made-up station on this computer (station.py), and what the directory says. Nothing goes over the internet. SPDX-License-Identifier: MIT
+import AudioToolbox
+import Foundation
+
+func check(_ ok: Bool, _ what: String) { print(ok ? "ok  " : "FAIL", what); if !ok { exit(1) } }
+
+/// Everything that comes, and when it comes.
+final class Heard: @unchecked Sendable {
+    let lock = NSLock(); private var all: [RadioStream.News] = []
+    var news: [RadioStream.News] { lock.withLock { all } }
+    func add(_ n: RadioStream.News) { lock.withLock { all.append(n) } }
+    func wait(_ s: Double, _ what: String, _ f: ([RadioStream.News]) -> Bool) { let end = Date() + s; while !f(news) { if Date() > end { print(news); check(false, what) }; usleep(20_000) }; check(true, what) }
+}
+/// Reads up to n bytes; fewer at its end.
+func read(_ fd: Int32, _ n: Int) -> [UInt8] {
+    var b = [UInt8](repeating: 0, count: n), at = 0
+    while at < n { let k = b.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress! + at, n - at) }; if k <= 0 { break }; at += k }
+    return Array(b[..<at])
+}
+/// How loud the 24-bit samples are, 0 to 1.
+func loud(_ b: ArraySlice<UInt8>, _ size: Int) -> Double {
+    var most = 0.0
+    for i in stride(from: b.startIndex, to: b.endIndex - size + 1, by: size) { most = max(most, abs(Double(Int8(bitPattern: b[i + size - 1])) / 128)) }
+    return most
+}
+
+@main struct Test {
+    @MainActor static func main() {
+        let base = "http://127.0.0.1:\(CommandLine.arguments[1])/"
+        func tune(_ name: String) -> (RadioStream, Heard) { let h = Heard(), s = RadioStream(URL(string: base + name)!, agent: "ETA-Player/test") { h.add($0) }; s.start(); return (s, h) }
+        func pipe(_ s: RadioStream) -> Int32 { var e: [Int32] = [0, 0]; Darwin.pipe(&e); let to = e[1]; s.write { to }; return e[0] }
+
+        let (s, h) = tune("mp3")
+        h.wait(5, "MP3 starts with its title") { $0.contains(.ready("MP3 44.1")) && $0.first == .title("Song 1") }
+        let fd = pipe(s), head = read(fd, 16)
+        check(head == Array("ETALIVE1".utf8) + [0x44, 0xac, 0, 0, 24, 0, 0, 0], "says what follows: 44.1 kHz, 24 bits, not the station's own")
+        let one = read(fd, 44100 * 6 * 5)
+        check(one.count == 44100 * 6 * 5 && loud(one[(44100 * 6)...], 3) > 0.2, "five seconds of sound")
+        h.wait(4, "a lost station is asked again") { $0.contains(.lost) && $0.contains(.back) && $0.contains(.title("Song 2")) }
+        let two = read(fd, 44100 * 6 * 5)
+        check(two.count == 44100 * 6 * 5 && loud(two[(44100 * 6 * 3)...], 3) > 0.2, "and goes on in the same pipe")
+        close(fd)
+        h.wait(3, "it ends when the player closes the pipe") { $0.last == .over(nil) }
+
+        let (a, ha) = tune("aac")
+        ha.wait(5, "AAC starts") { $0.contains(.ready("AAC 48")) }
+        let fa = pipe(a), ga = read(fa, 16 + 48000 * 6 * 2)
+        check(ga.count == 16 + 48000 * 6 * 2 && ga[8..<12].elementsEqual([0x80, 0xbb, 0, 0]) && loud(ga[(16 + 48000 * 6)...], 3) > 0.2, "two seconds of it")
+        a.stop()
+        ha.wait(3, "Stop ends it") { $0.last == .over(nil) }
+        while read(fa, 65536).count == 65536 {}
+        check(true, "and closes the pipe"); close(fa)
+
+        let (f, hf) = tune("flac")
+        hf.wait(5, "FLAC starts") { $0.contains(.ready("FLAC 16/44.1")) }
+        let ff = pipe(f), gf = read(ff, 16 + 44100 * 4 * 2), wav = [UInt8](try! Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2])))
+        check(gf[12] == 16 && gf[13] == 1, "FLAC is the station's own bits")
+        check(gf[16...].elementsEqual(wav.suffix(44100 * 4 * 20).prefix(44100 * 4 * 2)), "every sample of it")
+        f.stop(); close(ff)
+
+        let (_, h1) = tune("gone"); h1.wait(3, "a station that is gone") { $0 == [.over("This station isn't there any more.")] }
+        for n in ["ogg", "list"] { let (_, h2) = tune(n); h2.wait(3, "\(n): not a format ETA plays") { if case .over(let w?) = $0.last { return w.contains("format") }; return false } }
+
+        let answer = """
+        [{"stationuuid":"1","name":" Jazz \\n 88 ","url":"http://a.example/x","url_resolved":"https://a.example/x","state":"California","countrycode":"US","codec":"MP3","bitrate":128,"hls":0},
+         {"stationuuid":"2","name":"again","url":"","url_resolved":"https://a.example/x","codec":"MP3","hls":0},
+         {"stationuuid":"3","name":"insecure","url":"http://b.example/x","url_resolved":"http://b.example/x","codec":"MP3","hls":0},
+         {"stationuuid":"4","name":"HLS","url_resolved":"https://c.example/x","codec":"AAC","hls":1},
+         {"stationuuid":"5","name":"Ogg","url_resolved":"https://d.example/x","codec":"OGG","hls":0},
+         {"stationuuid":"6","name":"","url":"https://e.example/x","url_resolved":null,"codec":"AAC+","bitrate":0,"hls":0}]
+        """
+        let got = Directory.read(Data(answer.utf8))
+        check(got.map(\.id) == ["1", "6"], "of the directory's stations, those ETA can play, each once")
+        check(got[0].name == "Jazz 88" && got[0].line == "California, United States · MP3 128 kbit/s" && got[1].name == "e.example" && got[1].line == "AAC+", "and what they say")
+        check(Directory.read(Data("<html>".utf8)).isEmpty, "an answer that isn't one")
+
+        UserDefaults.standard.removeObject(forKey: "stations")
+        let m = Stations()
+        check(m.mine == [.jazz88] && m.beside(.jazz88, 1) == .jazz88, "Jazz 88.3 is there from the start")
+        for s in got { m.star(s) }
+        check(m.beside(.jazz88, -1) == got[1] && m.beside(got[1], 1) == .jazz88 && m.beside(got[0], 1) == got[1], "next and previous go round")
+        m.star(.jazz88)
+        check(Stations().mine == got, "the user's own are remembered, without Jazz 88.3 once it was removed")
+        UserDefaults.standard.removeObject(forKey: "stations")
+    }
+}
