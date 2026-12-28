@@ -50,11 +50,18 @@ int main(void)
     static const char *const real[][2] = {
         { "StreamTitle='Linkin Park - text=\"In The End\" song_spot=\"M\" MediaBaseId=\"1085550\" amgTrackId=\"-1\" amgArtworkURL=\"https://i.iheart.com/v3/catalog/track/26977574?ops=fit(200,200),format(%22jpeg%22)\" spotInstanceId=\"0\"';", "Linkin Park - In The End" },
         { "StreamTitle='CA$H OUT - text=\"Cashin' Out\" song_spot=\"M\" spEventID=\"033f\" ';", "CA$H OUT - Cashin' Out" },
-        { "StreamTitle=' - text=\"AT40_1977_2_YE\" artist=\"\" song_spot=\"\" length=\"03:06:45\" amgArtworkURL=\"\"';", "AT40_1977_2_YE" },
+        { "StreamTitle='title=\"The End Of You\",artist=\"POPPY / AMY LEE / COURTNEY LAPLANTE\",url=\"song_spot=\"F\" MediaBaseId=\"0\" amgArtworkURL=\"null\" spotInstanceId=\"6aef1f87\"\"';", "POPPY / AMY LEE / COURTNEY LAPLANTE - The End Of You" },
+        { "StreamTitle='title=\"DCNYE Dick Clark NYE Promos Bcast NYE 8p\",artist=\"null\",url=\"song_spot=\"F\" MediaBaseId=\"0\"\"';", "" },
+        { "StreamTitle=' - text=\"BUSTER-KISO-CHRP-103124-LINER A-7\" song_spot=\"T\" spotInstanceId=\"-1\" ';", "" },
+        { "StreamTitle='* - text=\"WMKS-CHRP-082624-LINER G-1\" song_spot=\"T\" ';", "" },
+        { "StreamTitle='Chicago's #1 Hit Music Station - text=\"103.5 Kiss FM\" song_spot=\"T\" MediaBaseId=\"0\"';", "" },
+        { "StreamTitle=' - text=\"Spot Block End\" amgTrackId=\"9876543\" length=\"00:00:00\"';", "" },
+        { "StreamTitle='adContext=\"aHR0cHM6Ly9uMmZhLWUy=\"';", "" },
+        { "StreamTitle=' - text=\"AT40_1977_2_YE\" artist=\"\" song_spot=\"\" length=\"03:06:45\" amgArtworkURL=\"\"';", "" },
         { "StreamTitle='Clean Bandit x Chl\xc3\xb6""e x Omah Lay - Company';json='{}';", "Clean Bandit x Chl\xc3\xb6""e x Omah Lay - Company" },
         { "StreamTitle='';StreamUrl='';adw_ad='true';durationMilliseconds='4911';", "" },
         /* and made up */
-        { "StreamTitle='A - text=\"The \"Real\" Thing\" song_spot=\"M\"';", "A - The \"Real\" Thing" }, { "StreamTitle='A - text=\"\" song_spot=\"T\"';", "A" },
+        { "StreamTitle='A - text=\"The \"Real\" Thing\" song_spot=\"M\"';", "A - The \"Real\" Thing" }, { "StreamTitle='A - text=\"\" song_spot=\"M\"';", "" },
         { "StreamTitle='A - text=\"half", "A - text=\"half" }, { "StreamTitle='A - context=\"B\"';", "A - context=\"B\"" }, { "StreamTitle='No end'", "No end" } };
     for (size_t i = 0; i < sizeof real / sizeof *real; i++) {
         static uint8_t one[2000];

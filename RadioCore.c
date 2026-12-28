@@ -3,24 +3,39 @@
 #include <stdio.h>
 #include <string.h>
 
-/* iHeart's stations put a list there: Linkin Park - text="In The End" song_spot="M" length="00:03:34" ... This cuts a down to the artist and says where
- * the song's name is, NULL if there is no such list. The name may have a " of its own, so it ends where the next word=" begins, or the list. */
-static char *listed(char *a)
+/* What a list such as text="In The End" song_spot="M" length="00:03:34" says for a key, and how long that is; NULL if it isn't there. A value may have
+ * a " of its own, so it ends where the next word=" begins, or the list. */
+static const char *value(const char *list, const char *key, size_t *n)
 {
-    char *v = a;
-    while ((v = strstr(v, "text=\"")) && v > a && v[-1] != ' ') v++;
-    if (!v) return NULL;
-    char *cut = v;
-    v += 6;
-    for (char *q = v; (q = strchr(q, '"')); q++) {
-        const char *k = q + 1 + strspn(q + 1, " "), *w = k + strspn(k, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
-        if (*k && (k == q + 1 || w == k || strncmp(w, "=\"", 2))) continue;
-        *q = 0;
-        while (cut > a && (cut[-1] == ' ' || cut[-1] == '-')) cut--;
-        *cut = 0;
-        return v;
+    size_t len = strlen(key);
+    for (const char *v = list; (v = strstr(v, key)); v++) {
+        if ((v > list && !strchr(" ,\"", v[-1])) || strncmp(v + len, "=\"", 2)) continue;
+        v += len + 2;
+        for (const char *q = v; (q = strchr(q, '"')); q++) {
+            const char *k = q + 1 + strspn(q + 1, " ,\""), *w = k + strspn(k, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+            if (*k && (k == q + 1 || w == k || strncmp(w, "=\"", 2))) continue;
+            *n = (size_t)(q - v);
+            return v;
+        }
+        return NULL;
     }
     return NULL;
+}
+
+/* iHeart's stations send such lists, in two forms: Linkin Park - text="In The End" song_spot="M" ... and title="In The End",artist="Linkin Park",url="song_spot="F" ...
+ * song_spot is T for advertisements, talk and the names of the station's own files: then, and without an artist, there is no song to show. */
+static void read_list(const char *a, char *out, size_t size)
+{
+    size_t n = 0, by = 0, spot = 0;
+    const char *song = value(a, "text", &n), *artist = a, *s = value(a, "song_spot", &spot);
+    if (song) for (by = (size_t)(song - 6 - a); by && strchr(" -*", a[by - 1]); ) by--;
+    else if ((song = value(a, "title", &n)) && song != a + 7) song = NULL;
+    else if (song) artist = value(a, "artist", &by);
+    if (!song) {
+        size_t w = strspn(a, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_");
+        snprintf(out, size, "%s", w && !strncmp(a + w, "=\"", 2) ? "" : a);   /* adContext="...": nothing for people */
+    } else if (!n || !artist || !by || (by == 4 && !memcmp(artist, "null", 4)) || (s && spot == 1 && *s == 'T')) *out = 0;
+    else snprintf(out, size, "%.*s - %.*s", (int)by, artist, (int)n, song);
 }
 
 /* StreamTitle='...'; the title may have a ' of its own, so it ends at '; */
@@ -33,8 +48,7 @@ static bool read_title(radio_titles *t)
     char *e = strstr(a, "';");
     if (!e) { e = a + strlen(a); if (e > a && e[-1] == '\'') e--; }
     *e = 0;
-    const char *song = listed(a);
-    snprintf(t->title, sizeof t->title, "%s%s%s", a, song && *a && *song ? " - " : "", song ? song : "");
+    read_list(a, t->title, sizeof t->title);
     return true;
 }
 
