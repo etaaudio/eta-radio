@@ -22,8 +22,8 @@ static size_t station(uint8_t *b, uint32_t every, const char *const *titles, int
 
 int main(void)
 {
-    static const char *const t[] = { "StreamTitle='Miles Davis - So What';StreamUrl='x';", "", "StreamTitle='It's Only a Paper Moon';", "StreamTitle='';", "StreamUrl='y';" };
-    static const char *const want[] = { "Miles Davis - So What", "It's Only a Paper Moon", "" };
+    static const char *const t[] = { "StreamTitle='Odalys Verne - North Window';StreamUrl='x';", "", "StreamTitle='It's Only a Paper Moonrise';", "StreamTitle='';", "StreamUrl='y';" };
+    static const char *const want[] = { "Odalys Verne - North Window", "It's Only a Paper Moonrise", "" };
     static uint8_t all[8000];
     size_t n = station(all, 1000, t, 5);
     for (size_t step = 1; step < 1300; step += step < 40 ? 1 : 97) {   /* cut anywhere */
@@ -46,19 +46,19 @@ int main(void)
     }
     puts("ok   titles are taken out of the sound, wherever it is cut");
 
-    /* what real stations sent on 2026-12-27, shortened */
+    /* the forms real stations sent on 2026-12-27, shortened, with made-up names */
     static const char *const real[][2] = {
-        { "StreamTitle='Linkin Park - text=\"In The End\" song_spot=\"M\" MediaBaseId=\"1085550\" amgTrackId=\"-1\" amgArtworkURL=\"https://i.iheart.com/v3/catalog/track/26977574?ops=fit(200,200),format(%22jpeg%22)\" spotInstanceId=\"0\"';", "Linkin Park - In The End" },
-        { "StreamTitle='CA$H OUT - text=\"Cashin' Out\" song_spot=\"M\" spEventID=\"033f\" ';", "CA$H OUT - Cashin' Out" },
-        { "StreamTitle='title=\"The End Of You\",artist=\"POPPY / AMY LEE / COURTNEY LAPLANTE\",url=\"song_spot=\"F\" MediaBaseId=\"0\" amgArtworkURL=\"null\" spotInstanceId=\"6aef1f87\"\"';", "POPPY / AMY LEE / COURTNEY LAPLANTE - The End Of You" },
-        { "StreamTitle='title=\"DCNYE Dick Clark NYE Promos Bcast NYE 8p\",artist=\"null\",url=\"song_spot=\"F\" MediaBaseId=\"0\"\"';", "" },
-        { "StreamTitle=' - text=\"BUSTER-KISO-CHRP-103124-LINER A-7\" song_spot=\"T\" spotInstanceId=\"-1\" ';", "" },
-        { "StreamTitle='* - text=\"WMKS-CHRP-082624-LINER G-1\" song_spot=\"T\" ';", "" },
-        { "StreamTitle='Chicago's #1 Hit Music Station - text=\"103.5 Kiss FM\" song_spot=\"T\" MediaBaseId=\"0\"';", "" },
+        { "StreamTitle='Copper Fable - text=\"Blue Shift\" song_spot=\"M\" MediaBaseId=\"1234567\" amgTrackId=\"-1\" amgArtworkURL=\"https://i.iheart.com/v3/catalog/track/12345678?ops=fit(200,200),format(%22jpeg%22)\" spotInstanceId=\"0\"';", "Copper Fable - Blue Shift" },
+        { "StreamTitle='PAPER COMET$ - text=\"Headin' Out\" song_spot=\"M\" spEventID=\"033f\" ';", "PAPER COMET$ - Headin' Out" },
+        { "StreamTitle='title=\"The Map Room\",artist=\"SOL AVELINE / HANA ORLOV / ODALYS VERNE\",url=\"song_spot=\"F\" MediaBaseId=\"0\" amgArtworkURL=\"null\" spotInstanceId=\"6aef1f87\"\"';", "SOL AVELINE / HANA ORLOV / ODALYS VERNE - The Map Room" },
+        { "StreamTitle='title=\"NYE Countdown Promos Bcast NYE 8p\",artist=\"null\",url=\"song_spot=\"F\" MediaBaseId=\"0\"\"';", "" },
+        { "StreamTitle=' - text=\"PROMO-WXYZ-CHRP-103124-LINER A-7\" song_spot=\"T\" spotInstanceId=\"-1\" ';", "" },
+        { "StreamTitle='* - text=\"WXYZ-CHRP-082624-LINER G-1\" song_spot=\"T\" ';", "" },
+        { "StreamTitle='The Harbour's #1 Hit Music Station - text=\"100.0 Harbour FM\" song_spot=\"T\" MediaBaseId=\"0\"';", "" },
         { "StreamTitle=' - text=\"Spot Block End\" amgTrackId=\"9876543\" length=\"00:00:00\"';", "" },
         { "StreamTitle='adContext=\"aHR0cHM6Ly9uMmZhLWUy=\"';", "" },
-        { "StreamTitle=' - text=\"AT40_1977_2_YE\" artist=\"\" song_spot=\"\" length=\"03:06:45\" amgArtworkURL=\"\"';", "" },
-        { "StreamTitle='Clean Bandit x Chl\xc3\xb6""e x Omah Lay - Company';json='{}';", "Clean Bandit x Chl\xc3\xb6""e x Omah Lay - Company" },
+        { "StreamTitle=' - text=\"TOP40_1977_2_YE\" artist=\"\" song_spot=\"\" length=\"03:06:45\" amgArtworkURL=\"\"';", "" },
+        { "StreamTitle='Velvet Parallax x Bl\xc3\xb6""e x Juniper Static - Undertow';json='{}';", "Velvet Parallax x Bl\xc3\xb6""e x Juniper Static - Undertow" },
         { "StreamTitle='';StreamUrl='';adw_ad='true';durationMilliseconds='4911';", "" },
         /* and made up */
         { "StreamTitle='A - text=\"The \"Real\" Thing\" song_spot=\"M\"';", "A - The \"Real\" Thing" }, { "StreamTitle='A - text=\"\" song_spot=\"M\"';", "" },
