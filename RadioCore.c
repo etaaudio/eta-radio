@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-/* What a list such as text="In The End" song_spot="M" length="00:03:34" says for a key, and how long that is; NULL if it isn't there. A value may have
+/* What a list such as text="Blue Shift" song_spot="M" length="00:03:34" says for a key, and how long that is; NULL if it isn't there. A value may have
  * a " of its own, so it ends where the next word=" begins, or the list. */
 static const char *value(const char *list, const char *key, size_t *n)
 {
@@ -22,7 +22,7 @@ static const char *value(const char *list, const char *key, size_t *n)
     return NULL;
 }
 
-/* iHeart's stations send such lists, in two forms: Linkin Park - text="In The End" song_spot="M" ... and title="In The End",artist="Linkin Park",url="song_spot="F" ...
+/* iHeart's stations send such lists, in two forms: Copper Fable - text="Blue Shift" song_spot="M" ... and title="Blue Shift",artist="Copper Fable",url="song_spot="F" ...
  * song_spot is T for advertisements, talk and the names of the station's own files: then, and without an artist, there is no song to show. */
 static void read_list(const char *a, char *out, size_t size)
 {
