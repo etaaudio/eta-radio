@@ -8,7 +8,9 @@ test: core-test build/RadioCore.o
 	$(SWIFT) -typecheck Stations.swift RadioStream.swift RadioView.swift
 	cd build && ffmpeg -v error -y -f lavfi -i "sine=440:r=44100:d=20" -af volume=4 -ac 2 -bitexact -c:a pcm_s16le t.wav && ffmpeg -v error -y -i t.wav -b:a 128k -write_xing 0 -id3v2_version 0 t.mp3 \
 		&& ffmpeg -v error -y -i t.wav -ar 48000 -c:a aac -f adts t.aac && ffmpeg -v error -y -i t.wav t.flac
-	python3 tests/station.py $(PORT) build/t.mp3 build/t.aac build/t.flac > build/asked.txt & p=$$!; sleep 1; build/radio_test $(PORT) build/t.wav; r=$$?; kill $$p; exit $$r
+	python3 tests/station.py $(PORT) build/t.mp3 build/t.aac build/t.flac > build/asked.txt & p=$$!; \
+		n=0; until nc -z 127.0.0.1 $(PORT); do n=$$((n+1)); [ $$n -lt 150 ] || { echo "FAIL the made-up station does not answer"; kill $$p; exit 1; }; sleep 0.2; done; echo "The station answered after $$n x 0.2 s"; \
+		build/radio_test $(PORT) build/t.wav; r=$$?; kill $$p; exit $$r
 	grep -q "^mp3 ETA-Player/test$$" build/asked.txt
 
 build/RadioCore.o: RadioCore.c RadioCore.h

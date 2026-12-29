@@ -32,5 +32,5 @@ class Station(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b)
             if name != "mp3" or times[name] > 1: time.sleep(20)
         except OSError: pass
-class S(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True
+class S(socketserver.ThreadingMixIn, socketserver.TCPServer): daemon_threads = allow_reuse_address = True   # not HTTPServer: it looks up its own name before it listens, which can take seconds
 S(("127.0.0.1", port), Station).serve_forever()
