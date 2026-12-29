@@ -21,12 +21,12 @@ jobs:
     if: github.event_name == 'push' && (github.ref_name == 'main' || startsWith(github.ref_name, 'release/'))
     uses: etaaudio/ETA/.github/workflows/tested.yml@main
   scope:
-    uses: etaaudio/eta-protocol/.github/workflows/mac-scope.yml@6fdc4ab3161a7bb0052effe31c7b622aceda0b59
+    uses: etaaudio/eta-protocol/.github/workflows/mac-scope.yml@1f06f412737d87e0d76a5b7bf5c0ddad85b7d281
     with: { ignore: '*.md .github/workflows/[!c]*' }
   mac:
     needs: [tested, scope]
-    # GitHub's Intel Macs: its arm64 ones are often all taken, and jobs that wait for one also hold up our others. If none comes within
-    # 10 minutes, ci-mac-again.yml asks for the other kind.
+    # GitHub's Intel Macs: its arm64 ones are often all taken, and jobs that wait for one also hold up our others: they
+    # have ci-apple-silicon.yml. If no Intel one comes within 10 minutes, ci-mac-again.yml asks for the other kind.
     if: ${{ !cancelled() && needs.tested.outputs.same != 'true' && needs.scope.outputs.mac != 'false' }}
     name: macOS
     permissions: { contents: read, statuses: write }
@@ -62,20 +62,6 @@ jobs:
         run: |
           ids=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses" --paginate -q ".[] | select(.context == \"Mac\") | .id")
           grep -qx "${ID:-none}" <<< "$ids" || { echo "::error::the Mac status this run posted (id ${ID:-none}) is not on the pull request's commit $HEAD_SHA"; exit 1; }
-
-  macos-arm64:   # the same tests as Apple Silicon programs, which an Intel Mac can't run
-    needs: mac   # after it, so that this one's wait for a machine doesn't hold it up
-    if: ${{ !cancelled() && needs.mac.result == 'success' }}   # without this, the skipped job `tested` skips this one too
-    name: macOS (Apple Silicon)
-    runs-on: ${{ contains('1 3 5 7 9 11', github.run_attempt) && 'macos-26' || 'macos-15' }}
-    timeout-minutes: 60
-    env: { DEVELOPER_DIR: /Applications/Xcode_26.3.app }   # on both
-    steps:
-      - uses: actions/checkout@v5
-      - name: tests/mac.sh
-        run: |
-          command -v ffmpeg >/dev/null || brew install ffmpeg
-          sh tests/mac.sh
 
   linux:
     needs: tested
