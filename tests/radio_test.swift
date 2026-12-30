@@ -58,6 +58,11 @@ func loud(_ b: ArraySlice<UInt8>, _ size: Int) -> Double {
         check(gf[16...].elementsEqual(wav.suffix(44100 * 4 * 20).prefix(44100 * 4 * 2)), "every sample of it")
         f.stop(); close(ff)
 
+        let (b, hb) = tune("mp3-404-html-mp3")
+        hb.wait(20, "a station that played drops, then answers 404 and a page") { $0.contains(.back) || $0.contains { if case .over = $0 { return true }; return false } }
+        check(Array(hb.news.prefix(3)) == [.ready("MP3 44.1"), .lost, .back], "it is asked on until it plays again: \(hb.news)")
+        b.stop()
+
         let (_, h1) = tune("gone"); h1.wait(3, "a station that is gone") { $0 == [.over("This station isn't there any more.")] }
         for n in ["ogg", "list"] { let (_, h2) = tune(n); h2.wait(3, "\(n): not a format ETA plays") { if case .over(let w?) = $0.last { return w.contains("format") }; return false } }
 
