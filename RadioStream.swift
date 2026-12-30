@@ -11,7 +11,7 @@ final class RadioStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         case lost, back        // it connects again; it is there again
         case over(String?)     // the player closed the pipe or stop() was called: nil; else why it can't go on
     }
-    private let url: URL, agent: String, tell: @Sendable (News) -> Void
+    private let url: URL, agent: String, asks: UInt32, tell: @Sendable (News) -> Void
     private let q = DispatchQueue(label: "com.etaaudio.radio", qos: .userInitiated)   // all below, but the pool
     private var session: URLSession?, task: URLSessionDataTask?
     private var titles = radio_titles(), parser: AudioFileStreamID?, conv: AudioConverterRef?
@@ -25,7 +25,7 @@ final class RadioStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var pool = Data(), stopped = false, writing = false
     static let first = 2.0, most = 20.0, last = 10 as UInt32   // seconds before it starts, and at most; how often a station is asked in vain
 
-    init(_ url: URL, agent: String, tell: @escaping @Sendable (News) -> Void) { (self.url, self.agent, self.tell) = (url, agent, tell) }
+    init(_ url: URL, agent: String, asks: UInt32 = RadioStream.last, tell: @escaping @Sendable (News) -> Void) { (self.url, self.agent, self.asks, self.tell) = (url, agent, asks, tell) }
     deinit { one.deallocate() }
 
     func start() {
@@ -58,25 +58,27 @@ final class RadioStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         if let parser { AudioFileStreamClose(parser) }; parser = nil
         if let conv { AudioConverterDispose(conv) }; conv = nil
     }
-    private func again() {
+    private func again(_ why: String = "The station doesn't answer. Try again later, or choose another one.") {
         close()
         guard !ended else { return }
         if done > 30 { tries = 0 }   // it was well for a while
-        guard tries < Self.last else { return end("The station doesn't answer. Try again later, or choose another one.") }
+        guard tries < asks else { return end(why) }
         if !away, said { away = true; tell(.lost) }
         q.asyncAfter(deadline: .now() + .milliseconds(Int(radio_wait(tries)))) { self.connect() }
         tries += 1
     }
+    /// A station that has played can answer so while its source connects again; one that hasn't is not there.
+    private func refused(_ why: String) { if said { again(why) } else { end(why) } }
 
     // MARK: what comes in
 
     func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive a: URLResponse, completionHandler ok: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard dataTask === task, let h = a as? HTTPURLResponse else { return ok(.cancel) }
-        if (400..<500).contains(h.statusCode), h.statusCode != 429 { ok(.cancel); return end("This station isn't there any more.") }
+        if (400..<500).contains(h.statusCode), h.statusCode != 429 { ok(.cancel); return refused("This station isn't there any more.") }
         guard h.statusCode == 200 else { ok(.cancel); return again() }
         let kind = h.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
         let type: AudioFileTypeID = kind.contains("aac") ? kAudioFileAAC_ADTSType : kind.contains("flac") ? kAudioFileFLACType : kind.contains("mpeg") && !kind.contains("url") || kind.contains("mp3") ? kAudioFileMP3Type : 0
-        guard type != 0 else { ok(.cancel); return end("ETA Player can't play this station's format. It plays MP3, AAC and FLAC.") }
+        guard type != 0 else { ok(.cancel); return refused("ETA Player can't play this station's format. It plays MP3, AAC and FLAC.") }
         if let k = Self.kbits(h) { tell(.kbits(k)) }
         titles = radio_titles(); titles.every = h.value(forHTTPHeaderField: "icy-metaint").flatMap(UInt32.init) ?? 0
         let me = Unmanaged.passUnretained(self).toOpaque()   // the parser lives no longer than this

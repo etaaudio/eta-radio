@@ -27,7 +27,7 @@ func loud(_ b: ArraySlice<UInt8>, _ size: Int) -> Double {
 @main struct Test {
     @MainActor static func main() {
         let base = "http://127.0.0.1:\(CommandLine.arguments[1])/"
-        func tune(_ name: String) -> (RadioStream, Heard) { let h = Heard(), s = RadioStream(URL(string: base + name)!, agent: "ETA-Player/test") { h.add($0) }; s.start(); return (s, h) }
+        func tune(_ name: String, _ asks: UInt32 = RadioStream.last) -> (RadioStream, Heard) { let h = Heard(), s = RadioStream(URL(string: base + name)!, agent: "ETA-Player/test", asks: asks) { h.add($0) }; s.start(); return (s, h) }
         func pipe(_ s: RadioStream) -> Int32 { var e: [Int32] = [0, 0]; Darwin.pipe(&e); let to = e[1]; s.write { to }; return e[0] }
 
         let (s, h) = tune("mp3")
@@ -62,6 +62,16 @@ func loud(_ b: ArraySlice<UInt8>, _ size: Int) -> Double {
         hb.wait(20, "a station that played drops, then answers 404 and a page") { $0.contains(.back) || $0.contains { if case .over = $0 { return true }; return false } }
         check(Array(hb.news.prefix(3)) == [.ready("MP3 44.1"), .lost, .back], "it is asked on until it plays again: \(hb.news)")
         b.stop()
+        let ends = [("mp3-503-404", "This station isn't there any more."), ("mp3-404-html", "ETA Player can't play this station's format. It plays MP3, AAC and FLAC."), ("mp3-404-503", "The station doesn't answer. Try again later, or choose another one.")].map { ($0.0, $0.1, tune($0.0, 2).1) }
+        for (n, why, hw) in ends {
+            hw.wait(10, "\(n): after the last try, what the last answer means") { $0 == [.ready("MP3 44.1"), .lost, .over(why)] }
+        }
+        let (w, hs) = tune("mp3-404")
+        hs.wait(5, "a lost station waits") { $0.last == .lost }
+        usleep(1_500_000); w.stop()   // after the 404, while it waits for the next try
+        hs.wait(0.5, "Stop ends the wait at once") { $0.last == .over(nil) }
+        usleep(2_500_000)
+        check(hs.news == [.ready("MP3 44.1"), .lost, .over(nil)], "and nothing comes after it")
 
         let (_, h1) = tune("gone"); h1.wait(3, "a station that is gone") { $0 == [.over("This station isn't there any more.")] }
         for n in ["ogg", "list"] { let (_, h2) = tune(n); h2.wait(3, "\(n): not a format ETA plays") { if case .over(let w?) = $0.last { return w.contains("format") }; return false } }
