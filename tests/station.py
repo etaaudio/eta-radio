@@ -1,5 +1,6 @@
 # A made-up station on this computer: python3 station.py <port> <mp3> <aac> <flac>. SPDX-License-Identifier: MIT
-# /mp3 with titles, cut off after 6 seconds of sound the first time; /aac and /flac; /gone, /ogg, /list. It says who asked on its output.
+# /mp3 with titles, cut off after 6 seconds of sound the first time; /aac and /flac; /gone, /ogg, /list.
+# /mp3-404-html-mp3: one answer after the other, the last one from then on. It says who asked on its output.
 import http.server, socketserver, sys, time
 port, files = int(sys.argv[1]), dict(zip(("mp3", "aac", "flac"), sys.argv[2:5]))
 kinds = {"mp3": "audio/mpeg", "aac": "audio/aacp", "flac": "audio/flac"}
@@ -9,6 +10,12 @@ class Station(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         name = self.path[1:]
         print(name, self.headers["User-Agent"], flush=True)
+        if "-" in name:
+            times[name] = times.get(name, 0) + 1; all = name.split("-"); how = all[min(times[name], len(all)) - 1]
+            if how.isdigit(): return self.send_error(int(how))
+            self.send_response(200); self.send_header("Content-Type", "text/html" if how == "html" else kinds[how]); self.end_headers()
+            if how != "html": self.wfile.write(open(files[how], "rb").read()[:16000 * 6])
+            return
         if name == "gone": return self.send_error(404)
         if name == "directory":   # a slow one: ten stations in a second
             self.send_response(200); self.end_headers()
